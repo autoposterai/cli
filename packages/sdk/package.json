@@ -1,0 +1,16 @@
+{
+  "name": "@autoposter/sdk",
+  "version": "0.1.0",
+  "description": "Auto Poster AI SDK: schedule and publish social media posts to X, LinkedIn, Instagram, TikTok, YouTube, Threads, Bluesky and more from code",
+  "type": "module",
+  "main": "./index.js",
+  "types": "./index.d.ts",
+  "exports": { ".": { "types": "./index.d.ts", "default": "./index.js" } },
+  "files": ["index.js", "index.d.ts", "README.md"],
+  "license": "MIT",
+  "homepage": "https://autoposter.ai",
+  "repository": { "type": "git", "url": "git+https://github.com/autoposterai/cli.git", "directory": "packages/sdk" },
+  "keywords": ["social-media", "scheduler", "api", "sdk", "instagram", "tiktok", "linkedin", "twitter", "youtube", "autoposter"],
+  "engines": { "node": ">=18" },
+  "publishConfig": { "access": "public" }
+}
