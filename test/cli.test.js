@@ -73,3 +73,56 @@ test("post command schedules to resolved accounts in the local timezone", async 
   assert.equal(calls[3].body.publishMode, "draft");
   assert.equal(JSON.parse(out[1]).success, true);
 });
+
+test("SDK: inbox, flows, AI jobs and competitors hit the right routes", async () => {
+  const calls = [];
+  let polls = 0;
+  const api = new AutoPoster({
+    apiKey: "k_test",
+    baseUrl: "https://example.test",
+    fetch: async (url, init = {}) => {
+      calls.push({ url, method: init.method, body: init.body && JSON.parse(init.body) });
+      if (url.includes("/v1/ai/jobs/j1")) return new Response(JSON.stringify({ jobId: "j1", status: ++polls < 2 ? "processing" : "completed" }));
+      return new Response("{}");
+    },
+  });
+  await api.listComments({ accountIds: ["a", "b"], tab: "unread" });
+  await api.replyToComment("c/1", "hi");
+  await api.sendDm("acc", "p1", "yo");
+  await api.updateFlow("f1", { status: "paused" });
+  await api.setTimeSlots("acc", ["mon"], ["09:00"]);
+  await api.removeCompetitor("k1");
+  const job = await api.waitForAiJob("j1", { intervalMs: 1 });
+  assert.deepEqual(calls.slice(0, 6).map((c) => `${c.method} ${c.url.replace("https://example.test", "")}`), [
+    "GET /v1/comments?accountIds=a%2Cb&tab=unread",
+    "POST /v1/comments/c%2F1/reply",
+    "POST /v1/conversations/acc/p1/messages",
+    "PATCH /v1/flows/f1",
+    "PUT /v1/accounts/acc/time-slots",
+    "DELETE /v1/competitors/k1",
+  ]);
+  assert.deepEqual(calls[1].body, { text: "hi" });
+  assert.deepEqual(calls[4].body, { days: ["mon"], times: ["09:00"] });
+  assert.equal(job.status, "completed");
+  assert.equal(polls, 2);
+});
+
+test("CLI: comments, flow pause and api passthrough", async (t) => {
+  const calls = [];
+  t.mock.method(globalThis, "fetch", fakeFetch({
+    "GET /v1/comments": [200, { comments: [{ id: "c1", platform: "instagram", author: "ann", text: "Love\nit" }] }],
+    "PATCH /v1/flows/f1": [200, { flow: { id: "f1", status: "paused" } }],
+    "GET /v1/insights": [200, { totals: [{ name: "Followers", total: "10", change: "+1%" }], topPosts: [] }],
+  }, calls));
+  process.env.AUTOPOSTER_API_KEY = "k_test";
+  const out = [];
+  await main(["comments", "--unread", "--limit", "5"], (s) => out.push(s));
+  assert.equal(out[0], "c1  instagram  ann  Love it");
+  assert.match(calls[0].url, /tab=unread&limit=5/);
+  await main(["flow", "pause", "f1"], (s) => out.push(s));
+  assert.deepEqual(calls[1].body, { status: "paused" });
+  assert.equal(out[1], "Flow paused.");
+  await main(["api", "get", "/v1/insights"], (s) => out.push(s));
+  assert.equal(JSON.parse(out[2]).totals[0].name, "Followers");
+  await assert.rejects(main(["flow", "stop", "f1"]), /Usage/);
+});

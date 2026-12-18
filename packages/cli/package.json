@@ -1,11 +1,11 @@
 {
   "name": "@autoposter/cli",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Post to X, LinkedIn, Instagram, TikTok, YouTube, Threads, Bluesky and more from your terminal or CI with Auto Poster AI",
   "type": "module",
   "bin": { "autoposter": "bin/autoposter.js" },
   "files": ["bin", "src", "README.md"],
-  "dependencies": { "@autoposter/sdk": "^0.1.0" },
+  "dependencies": { "@autoposter/sdk": "^0.2.0" },
   "license": "MIT",
   "homepage": "https://autoposter.ai",
   "repository": { "type": "git", "url": "git+https://github.com/autoposterai/cli.git", "directory": "packages/cli" },

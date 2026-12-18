@@ -44,6 +44,21 @@ autoposter publish <post-id>    # publish a draft
 autoposter delete <post-id>
 ```
 
+Inbox, approvals, flows and AI:
+
+```bash
+autoposter comments --unread                 # newest comments across accounts
+autoposter reply <comment-id> "Thanks!"      # key needs "Allow direct publishing"
+autoposter dms
+autoposter dm <account-id> <participant-id> "Hi there"
+autoposter approvals && autoposter approve <post-id>
+autoposter flows && autoposter flow pause <flow-id>
+autoposter insights --days 30
+autoposter competitors
+autoposter shorts <media-id> --wait          # long video -> captioned shorts
+autoposter api GET /v1/link-in-bio           # anything else: https://agent.autoposter.ai/docs
+```
+
 Add `--json` to any command for machine-readable output.
 
 ### In CI

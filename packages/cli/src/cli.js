@@ -5,7 +5,7 @@ import { join, basename, extname } from "node:path";
 import { createInterface } from "node:readline";
 import { AutoPoster, AutoPosterError } from "@autoposter/sdk";
 
-const VERSION = "0.1.0";
+const VERSION = "0.2.0";
 const CONFIG_DIR = join(process.env.XDG_CONFIG_HOME || join(homedir(), ".config"), "autoposter");
 const CONFIG_FILE = join(CONFIG_DIR, "config.json");
 const KEYS_URL = "https://app.autoposter.ai/ai-agents";
@@ -28,6 +28,21 @@ Usage:
   autoposter status <post-id>
   autoposter publish <post-id>           Publish a draft or approve a pending post
   autoposter delete <post-id>            Delete a draft or scheduled post
+
+  autoposter comments [--unread] [--limit <n>]   Recent comments
+  autoposter reply <comment-id> <text>           Reply publicly (key needs direct publishing)
+  autoposter dms                                 DM conversations
+  autoposter dm <account-id> <participant-id> <text>
+  autoposter approvals                           Posts waiting for approval
+  autoposter approve|decline <post-id...> [--note <text>]
+  autoposter flows                               Autoposting flows
+  autoposter flow pause|resume|delete <flow-id>
+  autoposter insights [--days <n>]               Totals and top posts
+  autoposter competitors                         Tracked competitors
+  autoposter image <prompt> [--wait]             Generate an AI image
+  autoposter shorts <media-id> [--wait]          Cut a long video into captioned shorts
+  autoposter job <job-id>                        AI job status and result
+  autoposter api <METHOD> <path> [--data <json>] Call any endpoint (https://agent.autoposter.ai/docs)
 
 Global: --json (machine-readable output), --help, --version
 Env: AUTOPOSTER_API_KEY, AUTOPOSTER_API_URL`;
@@ -101,6 +116,7 @@ async function mediaUrl(api, item) {
   return cdnUrl;
 }
 
+const oneLine = (t) => String(t ?? "").replace(/\s+/g, " ").slice(0, 60);
 const line = (...cols) => cols.map((c) => c ?? "").join("  ");
 
 export async function main(argv = process.argv.slice(2), out = console.log) {
@@ -118,6 +134,11 @@ export async function main(argv = process.argv.slice(2), out = console.log) {
       link: { type: "string" },
       status: { type: "string" },
       limit: { type: "string" },
+      unread: { type: "boolean" },
+      note: { type: "string" },
+      days: { type: "string" },
+      wait: { type: "boolean" },
+      data: { type: "string" },
       json: { type: "boolean" },
       help: { type: "boolean", short: "h" },
       version: { type: "boolean", short: "v" },
@@ -179,6 +200,77 @@ export async function main(argv = process.argv.slice(2), out = console.log) {
       const api = await client();
       const r = cmd === "publish" ? await api.publishPost(args[0]) : await api.deletePost(args[0]);
       return print(r, (r) => r.message || r.status || "Done.");
+    }
+    case "comments": {
+      const data = await (await client()).listComments({ tab: o.unread ? "unread" : undefined, limit: o.limit ?? 20 });
+      return print(data, (d) => d.comments.map((c) => line(c.id, c.platform, c.author, oneLine(c.text))).join("\n") || "No comments.");
+    }
+    case "reply": {
+      const [id, ...rest] = args;
+      if (!id || !rest.length) throw new Error("Usage: autoposter reply <comment-id> <text>");
+      return print(await (await client()).replyToComment(id, rest.join(" ")), () => "Replied.");
+    }
+    case "dms": {
+      const data = await (await client()).listConversations();
+      return print(data, (d) => d.conversations.map((c) => line(c.accountId, c.participantId, c.platform, c.name, c.unread ? "unread" : "", oneLine(c.lastText))).join("\n") || "No conversations.");
+    }
+    case "dm": {
+      const [accountId, participantId, ...rest] = args;
+      if (!accountId || !participantId || !rest.length) throw new Error("Usage: autoposter dm <account-id> <participant-id> <text>");
+      return print(await (await client()).sendDm(accountId, participantId, rest.join(" ")), () => "Sent.");
+    }
+    case "approvals": {
+      const data = await (await client()).listApprovals();
+      return print(data, (d) => d.posts.map((p) => line(p.id, p.platform, p.account, p.scheduledAt, oneLine(p.text))).join("\n") || "Nothing waiting for approval.");
+    }
+    case "approve":
+    case "decline": {
+      if (!args.length) throw new Error(`Usage: autoposter ${cmd} <post-id...>`);
+      const api = await client();
+      const r = cmd === "approve" ? await api.approvePosts(args, o.note) : await api.declinePosts(args, o.note);
+      return print(r, (r) => r.message || `${cmd === "approve" ? "Approved" : "Declined"} ${args.length}.`);
+    }
+    case "flows": {
+      const data = await (await client()).listFlows();
+      return print(data, (d) => d.flows.map((f) => line(f.id, f.status, f.mode, f.name)).join("\n") || "No flows.");
+    }
+    case "flow": {
+      const [action, id] = args;
+      if (!["pause", "resume", "delete"].includes(action) || !id) throw new Error("Usage: autoposter flow pause|resume|delete <flow-id>");
+      const api = await client();
+      const r = action === "delete" ? await api.deleteFlow(id) : await api.updateFlow(id, { status: action === "pause" ? "paused" : "active" });
+      return print(r, () => (action === "delete" ? "Deleted." : `Flow ${action === "pause" ? "paused" : "resumed"}.`));
+    }
+    case "insights": {
+      const data = await (await client()).getInsights({ days: o.days });
+      return print(data, (d) =>
+        [
+          ...(d.totals ?? []).map((t) => line(t.name, t.total, t.change)),
+          ...(d.topPosts?.length ? ["", "Top posts:", ...d.topPosts.map((p) => line(p.postId, p.platform, oneLine(p.text), p.link))] : []),
+        ].join("\n"),
+      );
+    }
+    case "competitors": {
+      const data = await (await client()).listCompetitors();
+      return print(data, (d) => d.competitors.map((c) => line(c.id, c.platform, `@${c.handle}`, c.latest?.followers != null ? `${c.latest.followers} followers` : "")).join("\n") || "No competitors tracked.");
+    }
+    case "image":
+    case "shorts":
+    case "job": {
+      if (!args[0]) throw new Error(`Usage: autoposter ${cmd} <${cmd === "image" ? "prompt" : cmd === "shorts" ? "media-id" : "job-id"}>`);
+      const api = await client();
+      let r =
+        cmd === "image" ? await api.generateImage({ mode: "generate", prompt: args.join(" ") })
+        : cmd === "shorts" ? await api.makeShorts({ mediaId: args[0], captions: true })
+        : await api.getAiJob(args[0]);
+      if (o.wait && r.jobId && r.status !== "completed") r = await api.waitForAiJob(r.jobId);
+      return print(r, (r) => JSON.stringify(r, null, 2));
+    }
+    case "api": {
+      const [method, path] = args;
+      if (!method || !path?.startsWith("/")) throw new Error("Usage: autoposter api <METHOD> </v1/path> [--data '{...}']");
+      const r = await (await client()).request(method.toUpperCase(), path, o.data ? { body: JSON.parse(o.data) } : {});
+      return out(JSON.stringify(r, null, 2));
     }
     default:
       throw new Error(`Unknown command "${cmd}". Run autoposter --help.`);

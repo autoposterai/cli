@@ -1,6 +1,6 @@
 {
   "name": "@autoposter/sdk",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Auto Poster AI SDK: schedule and publish social media posts to X, LinkedIn, Instagram, TikTok, YouTube, Threads, Bluesky and more from code",
   "type": "module",
   "main": "./index.js",
